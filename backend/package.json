@@ -1,0 +1,25 @@
+{
+  "name": "talent-market-scout-backend",
+  "version": "1.0.0",
+  "description": "LangGraph.js human-in-the-loop Talent Market Scout Agent backend",
+  "type": "module",
+  "main": "src/server.js",
+  "scripts": {
+    "start": "node src/server.js",
+    "dev": "node --watch src/server.js",
+    "cli": "node src/cli.js",
+    "check:keys": "node src/scripts/checkKeys.js"
+  },
+  "dependencies": {
+    "@langchain/core": "^1.5.3",
+    "@langchain/google-genai": "^2.3.9",
+    "@langchain/langgraph": "^1.8.0",
+    "axios": "^1.7.9",
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.7",
+    "express": "^4.21.2",
+    "langchain": "^1.0.0",
+    "uuid": "^11.1.0",
+    "zod": "^3.25.32"
+  }
+}
