@@ -1,4 +1,4 @@
-import { StateGraph, START, END, MemorySaver } from "@langchain/langgraph";
+import { StateGraph, START, END, MemorySaver, InMemoryStore } from "@langchain/langgraph";
 import { ScoutState } from "./state.js";
 import {
   intakeNode,
@@ -47,5 +47,6 @@ export function buildScoutGraph() {
     .addEdge("writeBrief", END);
 
   const checkpointer = new MemorySaver();
-  return workflow.compile({ checkpointer });
+  const store = new InMemoryStore();
+  return workflow.compile({ checkpointer, store });
 }

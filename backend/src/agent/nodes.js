@@ -12,14 +12,33 @@ import { renderMarkdownBrief } from "../utils/markdown.js";
 /**
  * Node 1: Intake and normalize the hiring request into typed state.
  */
-export async function intakeNode(state) {
+export async function intakeNode(state, config) {
   const req = state.rawRequest || {};
+  const userId = state.userId || "default-user";
+  const store = config?.store;
+
+  let currency = (req.currency || "").trim().toUpperCase();
+  const notes = [];
+
+  // Stretch goal: LangGraph Store remembers preferred currency across runs
+  if (store) {
+    if (currency) {
+      await store.put(["preferences", userId], "settings", { currency });
+    } else {
+      const saved = await store.get(["preferences", userId], "settings");
+      if (saved?.value?.currency) {
+        currency = saved.value.currency;
+        notes.push(`Loaded preferred currency "${currency}" from LangGraph Store.`);
+      }
+    }
+  }
+
   const normalized = {
     role: (req.role || "").trim(),
     location: (req.location || "").trim(),
     seniority: (req.seniority || "").trim(),
     workMode: (req.workMode || "").trim(),
-    currency: (req.currency || "").trim(),
+    currency,
   };
 
   return {
@@ -28,6 +47,7 @@ export async function intakeNode(state) {
     rawPostings: [],
     runNotes: [
       `Intake received: role="${normalized.role || "(empty)"}", location="${normalized.location || "(empty)"}"`,
+      ...notes,
     ],
   };
 }
