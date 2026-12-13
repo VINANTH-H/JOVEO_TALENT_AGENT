@@ -1,0 +1,21 @@
+{
+  "input": {
+    "role": "Engineer",
+    "location": "Texax"
+  },
+  "reason": "The role title 'Engineer' is too broad and 'Texax' is a misspelled large state without a specific metro area.",
+  "questionsAndAnswers": [
+    {
+      "question": "What specific type of engineering role are you looking for, such as Software Engineer or Mechanical Engineer?",
+      "answer": "Software Engineer"
+    },
+    {
+      "question": "Which city or metropolitan area in Texas would you like to target for this search?",
+      "answer": "Houston"
+    },
+    {
+      "question": "Did you mean Texas when you typed Texax?",
+      "answer": ""
+    }
+  ]
+}
