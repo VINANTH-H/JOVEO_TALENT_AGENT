@@ -1,6 +1,8 @@
 import { useState } from "react";
 import axios from "axios";
 
+const API_BASE = import.meta.env.VITE_API_URL || "";
+
 export default function App() {
   const [form, setForm] = useState({
     role: "",
@@ -26,7 +28,7 @@ export default function App() {
     setResult(null);
 
     try {
-      const { data } = await axios.post("/api/runs", form);
+      const { data } = await axios.post(`${API_BASE}/api/runs`, form);
       setThreadId(data.threadId);
       if (data.status === "paused") {
         setPauseData(data.interrupt);
@@ -47,7 +49,7 @@ export default function App() {
     setLoading(true);
 
     try {
-      const { data } = await axios.post(`/api/runs/${threadId}/resume`, { answers });
+      const { data } = await axios.post(`${API_BASE}/api/runs/${threadId}/resume`, { answers });
       if (data.status === "paused") {
         setPauseData(data.interrupt);
         setAnswers(data.interrupt.questions.map(() => ""));
