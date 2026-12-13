@@ -44,12 +44,9 @@ async function main() {
     }
 
     console.log("=== Run Completed ===");
-    console.log("Clear?:", result.isClear);
-    console.log("Search Plan (stub):", JSON.stringify(result.searchPlan, null, 2));
-    console.log("\nRun Notes:");
-    for (const note of result.runNotes || []) {
-      console.log(" -", note);
-    }
+    console.log(result.markdownBrief);
+    console.log("=== Structured JSON ===");
+    console.log(JSON.stringify(result.marketBrief, null, 2));
   } finally {
     rl.close();
   }

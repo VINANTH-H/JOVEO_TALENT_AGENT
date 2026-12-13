@@ -7,6 +7,9 @@ import {
   planSearchNode,
   fetchPostingsNode,
   broadenSearchNode,
+  analyzeBatchNode,
+  aggregateMetricsNode,
+  writeBriefNode,
 } from "./nodes.js";
 import { routeAfterClarity, routeAfterFetch } from "./edges.js";
 
@@ -22,6 +25,9 @@ export function buildScoutGraph() {
     .addNode("planSearch", planSearchNode)
     .addNode("fetchPostings", fetchPostingsNode)
     .addNode("broadenSearch", broadenSearchNode)
+    .addNode("analyzeBatch", analyzeBatchNode)
+    .addNode("aggregateMetrics", aggregateMetricsNode)
+    .addNode("writeBrief", writeBriefNode)
     .addEdge(START, "intake")
     .addEdge("intake", "assessClarity")
     .addConditionalEdges("assessClarity", routeAfterClarity, {
@@ -30,11 +36,15 @@ export function buildScoutGraph() {
     })
     .addEdge("clarifyUser", "planSearch")
     .addEdge("planSearch", "fetchPostings")
-    .addConditionalEdges("fetchPostings", routeAfterFetch, {
-      broadenSearch: "broadenSearch",
-      done: END,
-    })
-    .addEdge("broadenSearch", "fetchPostings");
+    .addConditionalEdges("fetchPostings", routeAfterFetch, [
+      "broadenSearch",
+      "analyzeBatch",
+      "aggregateMetrics",
+    ])
+    .addEdge("broadenSearch", "fetchPostings")
+    .addEdge("analyzeBatch", "aggregateMetrics")
+    .addEdge("aggregateMetrics", "writeBrief")
+    .addEdge("writeBrief", END);
 
   const checkpointer = new MemorySaver();
   return workflow.compile({ checkpointer });

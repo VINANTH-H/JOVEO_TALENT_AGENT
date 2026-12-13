@@ -2,8 +2,12 @@ import { interrupt } from "@langchain/langgraph";
 import { getModel } from "../config/llm.js";
 import { ClaritySchema } from "../schemas/clarity.schema.js";
 import { SearchPlanSchema } from "../schemas/plan.schema.js";
+import { BatchAnalysisSchema } from "../schemas/batch.schema.js";
+import { MarketBriefSchema } from "../schemas/brief.schema.js";
 import { searchAdzunaJobs } from "../tools/adzuna.tool.js";
 import { dedupePostings } from "../utils/dedupe.js";
+import { computeMarketMetrics } from "../utils/metrics.js";
+import { renderMarkdownBrief } from "../utils/markdown.js";
 
 /**
  * Node 1: Intake and normalize the hiring request into typed state.
@@ -229,5 +233,118 @@ export async function broadenSearchNode(state) {
     runNotes: [
       `Too few postings (${state.rawPostings.length}). Broadening search (retry ${nextRetry}/2): maxDaysOld=${plan.maxDaysOld}, location="${plan.location || "country-wide"}"`,
     ],
+  };
+}
+
+/**
+ * Node 7 (Parallel via Send): Analyzes a chunk of <=40 postings for relevance and canonical skills.
+ */
+export async function analyzeBatchNode(state) {
+  const chunk = state.postingsChunk || [];
+  const offset = state.offset || 0;
+  const role = state.rawRequest?.role || "";
+
+  if (chunk.length === 0) {
+    return { batchAnalyses: [{ offset, items: [] }] };
+  }
+
+  const compact = chunk.map((job, idx) => ({
+    index: idx,
+    title: job.title,
+    company: job.company,
+    description: (job.description || "").slice(0, 350),
+  }));
+
+  const model = getModel(0).withStructuredOutput(BatchAnalysisSchema);
+  const prompt = `Analyze these ${chunk.length} job postings for the target role "${role}".
+For each item (by its 0-based index):
+1. Set isRelevant=true if it matches the target role/discipline, else false.
+2. Extract 1 to 8 canonical technical/domain skills (merge spelling variants like "Postgres"/"PostgreSQL" -> "PostgreSQL", "JS" -> "JavaScript", "PowerBI" -> "Power BI").
+
+Postings:
+${JSON.stringify(compact)}`;
+
+  try {
+    const parsed = await model.invoke(prompt);
+    return { batchAnalyses: [{ offset, items: parsed.items || [] }] };
+  } catch {
+    // Graceful fallback: mark all relevant with empty skills rather than crashing the batch
+    return {
+      batchAnalyses: [
+        {
+          offset,
+          items: chunk.map((_, idx) => ({ index: idx, isRelevant: true, skills: [] })),
+        },
+      ],
+      runNotes: [`Batch at offset ${offset} fell back to basic mode after LLM parse error.`],
+    };
+  }
+}
+
+/**
+ * Node 8: Merges parallel batch extractions and runs deterministic JS math.
+ */
+export async function aggregateMetricsNode(state) {
+  const metrics = computeMarketMetrics({
+    rawPostings: state.rawPostings || [],
+    batchAnalyses: state.batchAnalyses || [],
+    countryCode: state.searchPlan?.countryCode || "us",
+    preferredCurrency: state.rawRequest?.currency || "",
+  });
+
+  return {
+    aggregatedMetrics: metrics,
+    runNotes: [
+      `Aggregated metrics: ${metrics.relevantCount} relevant of ${metrics.totalFetched} fetched; ${metrics.compensation.disclosedCount} disclose pay (${metrics.compensation.disclosureRatePct}%).`,
+    ],
+  };
+}
+
+/**
+ * Node 9: Generates the final Pydantic/Zod structured MarketBrief JSON and Markdown.
+ */
+export async function writeBriefNode(state) {
+  const { role, location } = state.rawRequest;
+  const metrics = state.aggregatedMetrics;
+  const qaList = (state.clarifyingAnswers || []).map(
+    (qa) => `${qa.question} -> ${qa.answer}`
+  );
+
+  const model = getModel(0).withStructuredOutput(MarketBriefSchema);
+  const prompt = `You are a Customer Success Manager's Talent Market Scout at Joveo.
+Write a crisp, evidence-backed market brief for:
+- Role: "${role}"
+- Location: "${location}"
+
+Exact Verified Metrics (DO NOT invent or alter any numbers — cite these exact counts):
+${JSON.stringify(metrics, null, 2)}
+
+Run Notes / Audit Trail:
+${JSON.stringify(state.runNotes || [], null, 2)}
+
+Clarifications:
+${qaList.length > 0 ? qaList.join("\n") : "None — request was clear."}
+
+Confidence Tag Thresholds (enforce strictly):
+- High: >= 25 relevant postings backing the insight
+- Medium: 10 to 24 relevant postings
+- Low: < 10 relevant postings
+
+Hiring Outlook:
+Pick exactly ONE of "Favourable", "Competitive", or "Hard to fill" with a 1-line reason.
+In runNotes.postingsAnalysed, use ${metrics.relevantCount}.`;
+
+  let brief;
+  try {
+    brief = await model.invoke(prompt);
+  } catch {
+    // 1-retry fallback if Gemini returns malformed JSON
+    brief = await model.invoke(prompt);
+  }
+
+  const markdownBrief = renderMarkdownBrief(brief, role, location);
+  return {
+    marketBrief: brief,
+    markdownBrief,
   };
 }
